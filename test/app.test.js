@@ -136,10 +136,11 @@ test('tickets and chat arrive live, and catch up after a drop', async (t) => {
 });
 
 test('guest requests are rate limited and bad input is refused', async (t) => {
-  const { restaurant, call } = await setup(t, { limits: { guestTable: 3 } });
+  const { restaurant, call } = await setup(t, { limits: { guestTable: 2, guestRead: 1 } });
   const a = await restaurant('alpha');
   assert.equal((await call('POST', ticketUrl(a), { payload: { type: 'pizza' } })).statusCode, 400);
   assert.equal((await call('POST', `/api/t/${a.table.token}/messages`, { payload: { body: '   ' } })).statusCode, 400);
+  assert.equal((await call('POST', ticketUrl(a), { payload: { type: 'call' } })).statusCode, 429);
   assert.equal((await call('GET', `/api/t/${a.table.token}`)).statusCode, 200);
   assert.equal((await call('GET', `/api/t/${a.table.token}`)).statusCode, 429);
   assert.equal((await call('GET', '/api/t/unknown')).statusCode, 404);
