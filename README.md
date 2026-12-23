@@ -39,6 +39,8 @@ and run `npm run links -- http://<this computer's IP>:3000`.
 | `POST /api/t/:token/tickets` `{"type":"call"}` (or `bill`, `menu`) | Guest |
 | `GET`, `POST /api/t/:token/messages` `{"body":"..."}` | Guest |
 | `POST /api/staff/login` `{"email":"...","password":"..."}`, `/logout` | Staff |
+| `GET /staff` | Staff: the dashboard |
+| `GET /api/staff/me`, `/chats` | Staff |
 | `GET /api/staff/tickets` | Staff |
 | `POST /api/staff/tickets/:id/seen`, `/done` | Staff |
 | `POST /api/staff/tables/:id/messages` | Staff |
