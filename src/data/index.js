@@ -88,6 +88,11 @@ export function createData(db) {
       all(`${MESSAGE} WHERE m.restaurant_id = ? AND m.table_id = ? AND m.session_id = ? ORDER BY m.id DESC LIMIT 100`,
         restaurantId, table.id, table.sessionId).reverse(),
 
+    // Chat of every table's current session, for the staff dashboard.
+    currentMessages: (restaurantId) =>
+      all(`${MESSAGE} WHERE m.restaurant_id = ? AND m.session_id = t.session_id ORDER BY m.id DESC LIMIT 500`,
+        restaurantId).reverse(),
+
     // Newest message of any kind and newest staff reply (0 if none), for a cheap "anything new?" check.
     latestMessages: (restaurantId, table) =>
       get(`SELECT COALESCE(MAX(id), 0) AS latestMessageId,
