@@ -7,7 +7,8 @@ See `Tableside Build Plan.md` for the phases.
 
     nvm use              # Node 22
     npm install
-    cp .env.example .env
+    cp .env.example .env # then set SESSION_SECRET and COOKIE_SECURE=false
+    npm run seed         # demo restaurant; prints the staff password and table tokens once
     npm run dev          # http://127.0.0.1:3000
     npm test
 
@@ -17,7 +18,23 @@ See `Tableside Build Plan.md` for the phases.
 2. Point your domain's A record at the server.
 3. Create the user: `sudo useradd --system tableside`
 4. Copy the project to `/opt/tableside` (without `node_modules`), then run `npm ci --omit=dev` there.
-5. Create `/opt/tableside/.env` from `.env.example`.
+5. Create `/opt/tableside/.env` from `.env.example` (new `SESSION_SECRET`, `COOKIE_SECURE=true`).
+   Create `/opt/tableside/data`, owned by `tableside`, for the database.
 6. Copy `deploy/tableside.service` to `/etc/systemd/system/`, then `sudo systemctl enable --now tableside`.
 7. Copy `deploy/Caddyfile` to `/etc/caddy/Caddyfile`, set your domain, then `sudo systemctl reload caddy`.
 8. In Cloudflare, proxy the record and set SSL/TLS mode to Full (strict).
+9. Before real guests: configure Caddy `trusted_proxies` for Cloudflare's addresses. Without this,
+   the app sees Cloudflare's IP instead of the guest's, and guests share per-IP limits.
+
+## API
+
+| Method and path | Who |
+| --- | --- |
+| `GET /api/t/:token` | Guest: table state |
+| `POST /api/t/:token/tickets` `{"type":"call"}` (or `bill`, `menu`) | Guest |
+| `GET`, `POST /api/t/:token/messages` `{"body":"..."}` | Guest |
+| `POST /api/staff/login` `{"email":"...","password":"..."}`, `/logout` | Staff |
+| `GET /api/staff/tickets` | Staff |
+| `POST /api/staff/tickets/:id/seen`, `/done` | Staff |
+| `POST /api/staff/tables/:id/messages` | Staff |
+| `GET /ws?token=...` (guest) or with the session cookie (staff); `&after=<event id>` to catch up | Both |
