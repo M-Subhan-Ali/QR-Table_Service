@@ -10,7 +10,11 @@ See `Tableside Build Plan.md` for the phases.
     cp .env.example .env # then set SESSION_SECRET and COOKIE_SECURE=false
     npm run seed         # demo restaurant; prints the staff password and table tokens once
     npm run dev          # http://127.0.0.1:3000
+    npm run links        # guest page address for each demo table
     npm test
+
+To open the guest page on a phone on the same Wi-Fi, start with `HOST=0.0.0.0 npm run dev`
+and run `npm run links -- http://<this computer's IP>:3000`.
 
 ## Deploy (Ubuntu VPS)
 
@@ -30,6 +34,7 @@ See `Tableside Build Plan.md` for the phases.
 
 | Method and path | Who |
 | --- | --- |
+| `GET /t/:token` | Guest: the page |
 | `GET /api/t/:token` | Guest: table state |
 | `POST /api/t/:token/tickets` `{"type":"call"}` (or `bill`, `menu`) | Guest |
 | `GET`, `POST /api/t/:token/messages` `{"body":"..."}` | Guest |
