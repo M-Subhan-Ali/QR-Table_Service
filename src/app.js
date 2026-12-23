@@ -5,6 +5,7 @@ import { createPublisher } from './events.js';
 import { createLimiter, defaultLimits } from './limits.js';
 import { createHub } from './realtime.js';
 import { guestRoutes } from './routes/guest.js';
+import { pageRoutes } from './routes/page.js';
 import { staffRoutes } from './routes/staff.js';
 
 const page = `<!doctype html>
@@ -28,6 +29,7 @@ export function buildApp({ db, sessionSecret, cookieSecure = true, limits = {}, 
   const limiters = {
     ip: createLimiter({ max: max.guestIp }),
     table: createLimiter({ max: max.guestTable }),
+    read: createLimiter({ max: max.guestRead }),
     login: createLimiter({ max: max.login }),
   };
   app.addHook('onClose', async () => Object.values(limiters).forEach((l) => l.stop()));
@@ -37,7 +39,8 @@ export function buildApp({ db, sessionSecret, cookieSecure = true, limits = {}, 
   const publish = createPublisher(data, createHub(app, data, limiters));
 
   app.get('/', async (request, reply) => reply.type('text/html; charset=utf-8').send(page));
-  app.register(guestRoutes, { prefix: '/api/t/:token', data, publish, limits: limiters });
+  app.register(pageRoutes, { data, limits: limiters });
+  app.register(guestRoutes,{ prefix: '/api/t/:token', data, publish, limits: limiters });
   app.register(staffRoutes, { prefix: '/api/staff', data, publish, limits: limiters, cookieSecure });
   return app;
 }

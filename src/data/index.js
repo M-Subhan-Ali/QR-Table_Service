@@ -47,6 +47,7 @@ export function createData(db) {
     },
     table: (restaurantId, id) => get(`${TABLE} WHERE restaurant_id = ? AND id = ?`, restaurantId, id),
     tableByToken: (token) => get(`${TABLE} WHERE token = ?`, token),
+    tables: (restaurantId) => all(`${TABLE} WHERE restaurant_id = ? ORDER BY id`, restaurantId),
 
     createStaff(restaurantId, { email, passwordHash, role }) {
       return Number(run(
@@ -86,6 +87,13 @@ export function createData(db) {
     messages: (restaurantId, table) =>
       all(`${MESSAGE} WHERE m.restaurant_id = ? AND m.table_id = ? AND m.session_id = ? ORDER BY m.id DESC LIMIT 100`,
         restaurantId, table.id, table.sessionId).reverse(),
+
+    // Newest message of any kind and newest staff reply (0 if none), for a cheap "anything new?" check.
+    latestMessages: (restaurantId, table) =>
+      get(`SELECT COALESCE(MAX(id), 0) AS latestMessageId,
+             COALESCE(MAX(CASE WHEN sender = 'staff' THEN id END), 0) AS latestReplyId
+           FROM messages WHERE restaurant_id = ? AND table_id = ? AND session_id = ?`,
+        restaurantId, table.id, table.sessionId),
 
     addEvent(restaurantId, table, type, data) {
       const { lastInsertRowid } = run(

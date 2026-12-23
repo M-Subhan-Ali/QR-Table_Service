@@ -57,7 +57,7 @@ export function createHub(app, data, limits) {
       if (!limits.ip.allow(clientIp(request))) return reject(socket, '429 Too Many Requests');
       table = data.tableByToken(token);
       if (!table) return reject(socket, '404 Not Found');
-      if (!limits.table.allow(table.id)) return reject(socket, '429 Too Many Requests');
+      if (!limits.read.allow(table.id)) return reject(socket, '429 Too Many Requests');
     } else {
       user = readSession(app, data, request.headers.cookie);
       if (!user) return reject(socket, '401 Unauthorized');

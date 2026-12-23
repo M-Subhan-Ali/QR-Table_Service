@@ -12,7 +12,9 @@ export async function guestRoutes(app, { data, publish, limits }) {
     if (!limits.ip.allow(request.ip)) return reply.code(429).send({ error: 'Too many requests' });
     const table = data.tableByToken(request.params.token);
     if (!table) return reply.code(404).send({ error: 'Unknown table' });
-    if (!limits.table.allow(table.id)) return reply.code(429).send({ error: 'Too many requests' });
+    // Reading has its own allowance, so a polling phone cannot use up the table's taps.
+    const perTable = request.method === 'GET' ? limits.read : limits.table;
+    if (!perTable.allow(table.id)) return reply.code(429).send({ error: 'Too many requests' });
     request.table = table;
   });
 
@@ -22,6 +24,7 @@ export async function guestRoutes(app, { data, publish, limits }) {
       restaurant: { name, menuUrl },
       table: { label: table.label, sessionId: table.sessionId },
       tickets: data.tableTickets(table.restaurantId, table),
+      ...data.latestMessages(table.restaurantId, table),
       lastEventId: data.lastEventId(table.restaurantId),
     };
   });

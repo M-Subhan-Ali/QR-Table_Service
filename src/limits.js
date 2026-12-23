@@ -21,4 +21,5 @@ export function createLimiter({ max, windowMs = 60_000 }) {
 }
 
 // Diners often share the restaurant's Wi-Fi address, so the IP limit is the looser one.
-export const defaultLimits = { guestIp: 240, guestTable: 60, login: 10 };
+// guestTable counts taps and messages; guestRead counts page loads, polling and live connections.
+export const defaultLimits = { guestIp: 600, guestTable: 60, guestRead: 300, login: 10 };
