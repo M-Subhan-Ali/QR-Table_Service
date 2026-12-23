@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1d1b18">
+<link rel="manifest" href="/staff/manifest.webmanifest">
+<link rel="icon" href="/staff/icon-192.png">
+<link rel="apple-touch-icon" href="/staff/icon-180.png">
+<title>Tableside staff</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{font-family:system-ui,-apple-system,sans-serif;background:#f6f4f0;color:#1d1b18;min-height:100vh}
+button,input{font:inherit;font-size:16px;min-height:48px;border-radius:10px;border:1px solid #cfc8bc;background:#fff;color:inherit;padding:0 1rem}
+button{cursor:pointer}
+button.primary{background:#1d1b18;border-color:#1d1b18;color:#fff}
+#login{max-width:22rem;margin:0 auto;padding:3rem 1rem;display:flex;flex-direction:column;gap:.75rem}
+#loginError{color:#c53030;min-height:1.4em}
+header{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.75rem 1rem;background:#1d1b18;color:#fff}
+header h1{font-size:1.1rem;margin-right:auto}
+header button{background:transparent;color:#fff;border-color:#6b655c}
+#status{display:flex;align-items:center;gap:.4rem;font-size:.9rem}
+#status::before{content:'';width:12px;height:12px;border-radius:50%;background:#e53e3e}
+#status.online::before{background:#38a169}
+#offline{background:#c53030;color:#fff;text-align:center;padding:.5rem}
+.layout{display:grid;gap:1rem;padding:1rem;grid-template-columns:minmax(0,1fr)}
+@media (min-width:800px){.layout{grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start}}
+h2{font-size:1rem;margin-bottom:.5rem}
+#board{list-style:none;display:grid;gap:.75rem;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))}
+.ticket{background:#fff;border:3px solid #ddd7cc;border-radius:14px;padding:.75rem;display:flex;flex-direction:column;gap:.4rem}
+.ticket .table{font-size:1.4rem;font-weight:700}
+.ticket .type{font-size:1.1rem}
+.ticket .age{color:#6b655c}
+.ticket .actions{display:flex;gap:.5rem}
+.ticket .actions button{flex:1}
+.ticket.open{border-color:#3182ce;background:#ebf4fd}
+.ticket.warn{border-color:#b7791f;background:#fdf3e0}
+.ticket.late{border-color:#c53030;background:#fdecec;animation:pulse 1.2s infinite alternate}
+.ticket.menu{border-color:#a0998d;background:#fff}
+.ticket.seen{border-color:#2f855a;background:#e7f5ec}
+@keyframes pulse{to{box-shadow:0 0 0 6px rgba(197,48,48,.35)}}
+.empty{color:#6b655c}
+.panel{background:#fff;border-radius:14px;padding:.75rem}
+#chats{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.5rem}
+#chats button[aria-pressed=true]{border:3px solid #1d1b18}
+.badge{display:inline-block;margin-left:.4rem;min-width:1.5em;border-radius:1em;background:#c53030;color:#fff;font-size:.85rem;padding:0 .3em}
+#messages{list-style:none;display:flex;flex-direction:column;gap:.5rem;max-height:45vh;overflow-y:auto;margin-bottom:.5rem}
+#messages li{max-width:85%;padding:.5rem .75rem;border-radius:12px;background:#eee9e0;white-space:pre-wrap;overflow-wrap:anywhere;align-self:flex-start}
+#messages li.staff{align-self:flex-end;background:#1d1b18;color:#fff}
+#replyForm{display:flex;gap:.5rem}
+#replyForm input{flex:1;min-width:0}
+#flash{position:fixed;inset:0;pointer-events:none;background:#f6ad55;opacity:0}
+#flash.on{animation:flash .5s 3}
+@keyframes flash{50%{opacity:.6}}
+</style>
+</head>
+<body>
+<form id="login" hidden>
+<h1>Staff sign in</h1>
+<input id="email" type="email" autocomplete="username" placeholder="Email" aria-label="Email" required>
+<input id="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+<button class="primary">Sign in</button>
+<p id="loginError" role="alert"></p>
+</form>
+
+<div id="dashboard" hidden>
+<header>
+<h1 id="restaurant">Tableside</h1>
+<span id="status" role="status">Offline</span>
+<button type="button" id="sound">Enable sound</button>
+<button type="button" id="logout">Sign out</button>
+</header>
+<p id="offline" hidden>Offline: new requests may be missing. Trying to reconnect…</p>
+<div class="layout">
+<section>
+<h2>Open requests</h2>
+<p class="empty" id="empty">No open requests.</p>
+<ul id="board"></ul>
+</section>
+<section class="panel">
+<h2>Chats</h2>
+<p class="empty" id="noChats">No messages yet.</p>
+<ul id="chats"></ul>
+<div id="thread" hidden>
+<h2 id="threadTitle"></h2>
+<ul id="messages" aria-live="polite"></ul>
+<form id="replyForm"><input id="reply" maxlength="500" autocomplete="off" placeholder="Reply" aria-label="Reply"><button class="primary" id="send">Send</button></form>
+</div>
+<p id="notice" role="alert"></p>
+</section>
+</div>
+<div id="flash" aria-hidden="true"></div>
+</div>
+<script src="/staff/app.js"></script>
+</body>
+</html>
