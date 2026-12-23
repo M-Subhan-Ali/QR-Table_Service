@@ -31,7 +31,18 @@ export async function staffRoutes(app, { data, publish, limits, cookieSecure }) 
       if (!request.user) return reply.code(401).send({ error: 'Sign in first' });
     });
 
+    signedIn.get('/me', async ({ user }) => ({
+      email: user.email,
+      role: user.role,
+      restaurant: data.restaurant(user.restaurantId).name,
+    }));
+
+    signedIn.get('/chats', async ({ user }) => ({
+      messages: data.currentMessages(user.restaurantId),
+    }));
+
     signedIn.get('/tickets', async ({ user }) => ({
+      now: Date.now(), // lets the dashboard show waiting times even if the tablet clock is wrong
       tickets: data.openTickets(user.restaurantId),
       lastEventId: data.lastEventId(user.restaurantId),
     }));
