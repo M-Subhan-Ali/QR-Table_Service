@@ -1,0 +1,108 @@
+// The only place with SQL. Every function takes restaurantId, except the three
+// that find out who is asking: tableByToken, staffByEmail and createRestaurant.
+import { randomBytes } from 'node:crypto';
+
+const newSecret = () => randomBytes(16).toString('base64url'); // 128 bits
+
+const TICKET = `SELECT k.id, k.table_id AS tableId, t.label AS tableLabel, k.type, k.status,
+  k.created_at AS createdAt, k.seen_at AS seenAt, k.done_at AS doneAt
+  FROM tickets k JOIN tables t ON t.restaurant_id = k.restaurant_id AND t.id = k.table_id`;
+
+const MESSAGE = `SELECT m.id, m.table_id AS tableId, t.label AS tableLabel, m.sender, m.body,
+  m.created_at AS createdAt
+  FROM messages m JOIN tables t ON t.restaurant_id = m.restaurant_id AND t.id = m.table_id`;
+
+const TABLE = `SELECT id, restaurant_id AS restaurantId, label, token, session_id AS sessionId
+  FROM tables`;
+
+const STAFF = `SELECT id, restaurant_id AS restaurantId, email, password_hash AS passwordHash, role,
+  disabled_at AS disabledAt FROM staff`;
+
+export function createData(db) {
+  const get = (sql, ...params) => db.prepare(sql).get(...params);
+  const all = (sql, ...params) => db.prepare(sql).all(...params);
+  const run = (sql, ...params) => db.prepare(sql).run(...params);
+
+  const ticket = (restaurantId, id) =>
+    get(`${TICKET} WHERE k.restaurant_id = ? AND k.id = ?`, restaurantId, id);
+  const activeTicket = (restaurantId, tableId, type) =>
+    get(`${TICKET} WHERE k.restaurant_id = ? AND k.table_id = ? AND k.type = ? AND k.status <> 'done'`,
+      restaurantId, tableId, type);
+
+  return {
+    transaction: (fn) => db.transaction(fn)(),
+
+    createRestaurant(name, menuUrl = null) {
+      return Number(run('INSERT INTO restaurants (name, menu_url, created_at) VALUES (?, ?, ?)',
+        name, menuUrl, Date.now()).lastInsertRowid);
+    },
+    restaurant: (restaurantId) =>
+      get('SELECT id, name, menu_url AS menuUrl FROM restaurants WHERE id = ?', restaurantId),
+
+    createTable(restaurantId, label) {
+      const { lastInsertRowid } = run(
+        'INSERT INTO tables (restaurant_id, label, token, session_id, created_at) VALUES (?, ?, ?, ?, ?)',
+        restaurantId, label, newSecret(), newSecret(), Date.now());
+      return this.table(restaurantId, Number(lastInsertRowid));
+    },
+    table: (restaurantId, id) => get(`${TABLE} WHERE restaurant_id = ? AND id = ?`, restaurantId, id),
+    tableByToken: (token) => get(`${TABLE} WHERE token = ?`, token),
+
+    createStaff(restaurantId, { email, passwordHash, role }) {
+      return Number(run(
+        'INSERT INTO staff (restaurant_id, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)',
+        restaurantId, email, passwordHash, role, Date.now()).lastInsertRowid);
+    },
+    staff: (restaurantId, id) => get(`${STAFF} WHERE restaurant_id = ? AND id = ?`, restaurantId, id),
+    staffByEmail: (email) => get(`${STAFF} WHERE email = ?`, email),
+
+    createTicket(restaurantId, table, type) {
+      const existing = activeTicket(restaurantId, table.id, type);
+      if (existing) return { ticket: existing, created: false };
+      const { lastInsertRowid } = run(
+        'INSERT INTO tickets (restaurant_id, table_id, session_id, type, created_at) VALUES (?, ?, ?, ?, ?)',
+        restaurantId, table.id, table.sessionId, type, Date.now());
+      return { ticket: ticket(restaurantId, Number(lastInsertRowid)), created: true };
+    },
+    ticket,
+    openTickets: (restaurantId) =>
+      all(`${TICKET} WHERE k.restaurant_id = ? AND k.status <> 'done' ORDER BY k.id DESC`, restaurantId),
+    tableTickets: (restaurantId, table) =>
+      all(`${TICKET} WHERE k.restaurant_id = ? AND k.table_id = ? AND k.session_id = ? AND k.status <> 'done'`,
+        restaurantId, table.id, table.sessionId),
+    markSeen: (restaurantId, id) =>
+      run("UPDATE tickets SET status = 'seen', seen_at = ? WHERE restaurant_id = ? AND id = ? AND status = 'open'",
+        Date.now(), restaurantId, id).changes === 1,
+    markDone: (restaurantId, id) =>
+      run("UPDATE tickets SET status = 'done', done_at = ? WHERE restaurant_id = ? AND id = ? AND status <> 'done'",
+        Date.now(), restaurantId, id).changes === 1,
+
+    createMessage(restaurantId, table, sender, body) {
+      const { lastInsertRowid } = run(
+        'INSERT INTO messages (restaurant_id, table_id, session_id, sender, body, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        restaurantId, table.id, table.sessionId, sender, body, Date.now());
+      return get(`${MESSAGE} WHERE m.restaurant_id = ? AND m.id = ?`, restaurantId, Number(lastInsertRowid));
+    },
+    messages: (restaurantId, table) =>
+      all(`${MESSAGE} WHERE m.restaurant_id = ? AND m.table_id = ? AND m.session_id = ? ORDER BY m.id DESC LIMIT 100`,
+        restaurantId, table.id, table.sessionId).reverse(),
+
+    addEvent(restaurantId, table, type, data) {
+      const { lastInsertRowid } = run(
+        'INSERT INTO events (restaurant_id, table_id, session_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        restaurantId, table.id, table.sessionId, type, JSON.stringify(data), Date.now());
+      return { id: Number(lastInsertRowid), type, data };
+    },
+    lastEventId: (restaurantId) =>
+      get('SELECT COALESCE(MAX(id), 0) AS id FROM events WHERE restaurant_id = ?', restaurantId).id,
+    // Pass a table to limit the result to that table's current session.
+    eventsAfter(restaurantId, after, table) {
+      const rows = table
+        ? all('SELECT id, type, payload FROM events WHERE restaurant_id = ? AND id > ? AND table_id = ? AND session_id = ? ORDER BY id',
+            restaurantId, after, table.id, table.sessionId)
+        : all('SELECT id, type, payload FROM events WHERE restaurant_id = ? AND id > ? ORDER BY id',
+            restaurantId, after);
+      return rows.map((r) => ({ id: r.id, type: r.type, data: JSON.parse(r.payload) }));
+    },
+  };
+}
