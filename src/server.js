@@ -1,6 +1,19 @@
 import { buildApp } from './app.js';
+import { openDb } from './db.js';
 
-const app = buildApp({ logger: true });
+// Table tokens appear in URLs and act as passwords, so keep them out of the logs.
+const hideToken = (url) => url.replace(/(\/api\/t\/|\/t\/|token=)[^/?&]+/g, '$1***');
+
+const app = buildApp({
+  db: openDb(),
+  sessionSecret: process.env.SESSION_SECRET,
+  cookieSecure: process.env.COOKIE_SECURE !== 'false',
+  logger: {
+    serializers: {
+      req: (request) => ({ method: request.method, url: hideToken(request.url), ip: request.ip }),
+    },
+  },
+});
 
 try {
   await app.listen({

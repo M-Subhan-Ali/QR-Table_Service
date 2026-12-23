@@ -1,4 +1,11 @@
+import cookie from '@fastify/cookie';
 import Fastify from 'fastify';
+import { createData } from './data/index.js';
+import { createPublisher } from './events.js';
+import { createLimiter, defaultLimits } from './limits.js';
+import { createHub } from './realtime.js';
+import { guestRoutes } from './routes/guest.js';
+import { staffRoutes } from './routes/staff.js';
 
 const page = `<!doctype html>
 <html lang="en">
@@ -10,8 +17,27 @@ const page = `<!doctype html>
 </body>
 </html>`;
 
-export function buildApp(options = {}) {
-  const app = Fastify(options);
+export function buildApp({ db, sessionSecret, cookieSecure = true, limits = {}, ...options }) {
+  if (!sessionSecret || sessionSecret.length < 32) {
+    throw new Error('SESSION_SECRET must be at least 32 characters');
+  }
+  // Trust X-Forwarded-For only from Caddy on this machine.
+  const app = Fastify({ trustProxy: 'loopback', bodyLimit: 16 * 1024, ...options });
+
+  const max = { ...defaultLimits, ...limits };
+  const limiters = {
+    ip: createLimiter({ max: max.guestIp }),
+    table: createLimiter({ max: max.guestTable }),
+    login: createLimiter({ max: max.login }),
+  };
+  app.addHook('onClose', async () => Object.values(limiters).forEach((l) => l.stop()));
+
+  const data = createData(db);
+  app.register(cookie, { secret: sessionSecret });
+  const publish = createPublisher(data, createHub(app, data, limiters));
+
   app.get('/', async (request, reply) => reply.type('text/html; charset=utf-8').send(page));
+  app.register(guestRoutes, { prefix: '/api/t/:token', data, publish, limits: limiters });
+  app.register(staffRoutes, { prefix: '/api/staff', data, publish, limits: limiters, cookieSecure });
   return app;
 }
