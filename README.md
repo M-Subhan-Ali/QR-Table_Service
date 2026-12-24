@@ -8,6 +8,7 @@ See `Tableside Build Plan.md` for the phases.
     nvm use              # Node 22
     npm install
     cp .env.example .env # then set SESSION_SECRET and COOKIE_SECURE=false
+    npm run vapid        # push notification keys, once
     npm run seed         # demo restaurant; prints the staff password and table tokens once
     npm run dev          # http://127.0.0.1:3000
     npm run links        # guest page address for each demo table
@@ -41,6 +42,7 @@ and run `npm run links -- http://<this computer's IP>:3000`.
 | `POST /api/staff/login` `{"email":"...","password":"..."}`, `/logout` | Staff |
 | `GET /staff` | Staff: the dashboard |
 | `GET /api/staff/me`, `/chats` | Staff |
+| `GET /api/staff/push/key`, `POST /api/staff/push/subscribe`, `/unsubscribe` | Staff |
 | `GET /api/staff/tickets` | Staff |
 | `POST /api/staff/tickets/:id/seen`, `/done` | Staff |
 | `POST /api/staff/tables/:id/messages` | Staff |

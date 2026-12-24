@@ -88,6 +88,23 @@ export function createData(db) {
       all(`${MESSAGE} WHERE m.restaurant_id = ? AND m.table_id = ? AND m.session_id = ? ORDER BY m.id DESC LIMIT 100`,
         restaurantId, table.id, table.sessionId).reverse(),
 
+    // A phone has one subscription. Signing in as someone else on it moves it to them.
+    savePush(restaurantId, staffId, { endpoint, keys }) {
+      run(`INSERT INTO push_subscriptions (restaurant_id, staff_id, endpoint, p256dh, auth, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (endpoint) DO UPDATE SET restaurant_id = excluded.restaurant_id,
+             staff_id = excluded.staff_id, p256dh = excluded.p256dh, auth = excluded.auth`,
+        restaurantId, staffId, endpoint, keys.p256dh, keys.auth, Date.now());
+    },
+    pushSubscriptions: (restaurantId) =>
+      all(`SELECT p.id, p.endpoint, p.p256dh, p.auth FROM push_subscriptions p
+           JOIN staff s ON s.restaurant_id = p.restaurant_id AND s.id = p.staff_id
+           WHERE p.restaurant_id = ? AND s.disabled_at IS NULL`, restaurantId),
+    removePush: (restaurantId, endpoint) =>
+      run('DELETE FROM push_subscriptions WHERE restaurant_id = ? AND endpoint = ?', restaurantId, endpoint),
+    removePushById: (restaurantId, id) =>
+      run('DELETE FROM push_subscriptions WHERE restaurant_id = ? AND id = ?', restaurantId, id),
+
     // Chat of every table's current session, for the staff dashboard.
     currentMessages: (restaurantId) =>
       all(`${MESSAGE} WHERE m.restaurant_id = ? AND m.session_id = t.session_id ORDER BY m.id DESC LIMIT 500`,
