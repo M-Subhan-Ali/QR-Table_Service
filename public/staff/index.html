@@ -24,6 +24,7 @@ header button{background:transparent;color:#fff;border-color:#6b655c}
 #status{display:flex;align-items:center;gap:.4rem;font-size:.9rem}
 #status::before{content:'';width:12px;height:12px;border-radius:50%;background:#e53e3e}
 #status.online::before{background:#38a169}
+#notifyHelp{background:#fdf3e0;text-align:center;padding:.5rem 1rem}
 #offline{background:#c53030;color:#fff;text-align:center;padding:.5rem}
 .layout{display:grid;gap:1rem;padding:1rem;grid-template-columns:minmax(0,1fr)}
 @media (min-width:800px){.layout{grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start}}
@@ -70,8 +71,10 @@ h2{font-size:1rem;margin-bottom:.5rem}
 <h1 id="restaurant">Tableside</h1>
 <span id="status" role="status">Offline</span>
 <button type="button" id="sound">Enable sound</button>
+<button type="button" id="notify" hidden>Enable notifications</button>
 <button type="button" id="logout">Sign out</button>
 </header>
+<p id="notifyHelp" hidden></p>
 <p id="offline" hidden>Offline: new requests may be missing. Trying to reconnect…</p>
 <div class="layout">
 <section>

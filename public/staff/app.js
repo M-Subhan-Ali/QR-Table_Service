@@ -13,6 +13,7 @@
   var selected = null;       // table whose chat is open
   var socket, retryMs = 1000, retryTimer, syncing = false, serverOk = false;
   var audio, wakeLock;
+  var worker, pushKey, subscription;
 
   function request(path, method, body) {
     var controller = new AbortController();
@@ -53,6 +54,7 @@
       connect();
       sync();
       keepAwake();
+      setUpPush();
     }).catch(function (error) {
       if (error === 401) return; // the sign-in form is now showing
       $('login').hidden = false;
@@ -90,6 +92,84 @@
     var Context = window.AudioContext || window.webkitAudioContext;
     audio = audio || new Context();
     audio.resume().then(function () { $('sound').textContent = 'Sound on (test)'; beep(); });
+  };
+
+  // ---- phone notifications ----
+
+  var isIPhone = /iPhone|iPad/.test(navigator.userAgent);
+  var installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+
+  // Shows this phone's state on the button, with a line of help if it cannot subscribe.
+  function notifyState(label, help, canTap) {
+    $('notify').hidden = false;
+    $('notify').textContent = label;
+    $('notify').disabled = !canTap;
+    $('notifyHelp').textContent = help || '';
+    $('notifyHelp').hidden = !help;
+  }
+
+  function showSubscribed() {
+    if (Notification.permission === 'denied') {
+      notifyState('Notifications blocked', 'Allow notifications for this site in the phone settings, then reload.');
+    } else if (subscription) notifyState('Notifications on', '', true);
+    else notifyState('Enable notifications', '', true);
+  }
+
+  function setUpPush() {
+    if (!window.isSecureContext) return notifyState('Notifications off', 'Notifications need an HTTPS address.');
+    if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
+      return notifyState('Notifications off', isIPhone && !installed
+        ? 'On iPhone: tap Share, then Add to Home Screen, and open Tableside from there.'
+        : 'This browser does not support notifications.');
+    }
+    Promise.all([request('/push/key'), navigator.serviceWorker.register('/staff/sw.js', { scope: '/staff' })])
+      .then(function (results) {
+        pushKey = results[0].publicKey;
+        worker = results[1];
+        if (!pushKey) return notifyState('Notifications off', 'The server has no push keys yet.');
+        return worker.pushManager.getSubscription().then(function (found) {
+          subscription = found;
+          if (found && Notification.permission === 'granted') {
+            return request('/push/subscribe', 'POST', found.toJSON()).then(showSubscribed);
+          }
+          subscription = null;
+          showSubscribed();
+        });
+      }).catch(function () { notifyState('Notifications off', 'Could not set up notifications. Reload to try again.'); });
+  }
+
+  function keyBytes(base64url) {
+    var text = atob(base64url.replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(text, function (c) { return c.charCodeAt(0); });
+  }
+
+  function subscribe() {
+    // iPhones only allow this question directly from a tap.
+    return Notification.requestPermission().then(function (permission) {
+      if (permission !== 'granted') return;
+      return navigator.serviceWorker.ready.then(function () {
+        return worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(pushKey) });
+      }).then(function (created) {
+        return request('/push/subscribe', 'POST', created.toJSON()).then(function () { subscription = created; });
+      });
+    });
+  }
+
+  function unsubscribe() {
+    if (!subscription) return Promise.resolve();
+    var old = subscription;
+    return request('/push/unsubscribe', 'POST', { endpoint: old.endpoint }).then(function () {
+      subscription = null;
+      return old.unsubscribe();
+    });
+  }
+
+  $('notify').onclick = function () {
+    $('notify').disabled = true;
+    (subscription ? unsubscribe() : subscribe()).then(showSubscribed).catch(function () {
+      showSubscribed();
+      $('notice').textContent = 'Could not change notifications. Try again.';
+    });
   };
 
   // ---- data ----
@@ -335,7 +415,8 @@
   };
 
   $('logout').onclick = function () {
-    request('/logout', 'POST').then(showLogin).catch(function () {
+    // A signed-out phone should stop buzzing. A failure here must not block signing out.
+    unsubscribe().catch(function () {}).then(function () { return request('/logout', 'POST'); }).then(showLogin).catch(function () {
       $('notice').textContent = 'Could not sign out. Try again.';
     });
   };
