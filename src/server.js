@@ -8,6 +8,11 @@ const app = buildApp({
   db: openDb(),
   sessionSecret: process.env.SESSION_SECRET,
   cookieSecure: process.env.COOKIE_SECURE !== 'false',
+  vapid: {
+    publicKey: process.env.VAPID_PUBLIC_KEY,
+    privateKey: process.env.VAPID_PRIVATE_KEY,
+    subject: process.env.VAPID_SUBJECT,
+  },
   logger: {
     serializers: {
       req: (request) => ({ method: request.method, url: hideToken(request.url), ip: request.ip }),

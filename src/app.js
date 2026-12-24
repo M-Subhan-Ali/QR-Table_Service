@@ -2,6 +2,7 @@ import cookie from '@fastify/cookie';
 import Fastify from 'fastify';
 import { createData } from './data/index.js';
 import { createPublisher } from './events.js';
+import { createPush } from './push.js';
 import { createLimiter, defaultLimits } from './limits.js';
 import { createHub } from './realtime.js';
 import { dashboardRoutes } from './routes/dashboard.js';
@@ -19,7 +20,7 @@ const page = `<!doctype html>
 </body>
 </html>`;
 
-export function buildApp({ db, sessionSecret, cookieSecure = true, limits = {}, ...options }) {
+export function buildApp({ db, sessionSecret, cookieSecure = true, limits = {}, vapid, sendPush, ...options }) {
   if (!sessionSecret || sessionSecret.length < 32) {
     throw new Error('SESSION_SECRET must be at least 32 characters');
   }
@@ -37,12 +38,13 @@ export function buildApp({ db, sessionSecret, cookieSecure = true, limits = {}, 
 
   const data = createData(db);
   app.register(cookie, { secret: sessionSecret });
-  const publish = createPublisher(data, createHub(app, data, limiters));
+  const push = createPush(data, { vapid, send: sendPush, log: app.log });
+  const publish = createPublisher(data, createHub(app, data, limiters), push);
 
   app.get('/', async (request, reply) => reply.type('text/html; charset=utf-8').send(page));
   app.register(pageRoutes, { data, limits: limiters });
   app.register(dashboardRoutes);
   app.register(guestRoutes,{ prefix: '/api/t/:token', data, publish, limits: limiters });
-  app.register(staffRoutes, { prefix: '/api/staff', data, publish, limits: limiters, cookieSecure });
+  app.register(staffRoutes, { prefix: '/api/staff', data, publish, limits: limiters, cookieSecure, push });
   return app;
 }
