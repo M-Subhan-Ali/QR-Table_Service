@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/staff/icon-192.png">
+<title>Tableside admin</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{font-family:system-ui,-apple-system,sans-serif;background:#f6f4f0;color:#1d1b18;line-height:1.4}
+main,#login{max-width:52rem;margin:0 auto;padding:1rem}
+#login{max-width:22rem;padding-top:3rem;display:flex;flex-direction:column;gap:.75rem}
+header{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;margin-bottom:1rem}
+header h1{font-size:1.3rem;margin-right:auto}
+a{color:inherit}
+section{background:#fff;border-radius:14px;padding:1rem;margin-bottom:1rem}
+h2{font-size:1.05rem;margin-bottom:.75rem}
+button,input,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid #cfc8bc;background:#fff;color:inherit;padding:0 .75rem}
+button{cursor:pointer}
+button.primary{background:#1d1b18;border-color:#1d1b18;color:#fff}
+form.row,.actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+form.row{margin-bottom:.75rem}
+input[type=number]{width:6rem}
+ul{list-style:none}
+li{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between;border-top:1px solid #eee;padding:.5rem 0}
+li span{overflow-wrap:anywhere}
+.hint{color:#6b655c;font-size:.9rem;margin-bottom:.75rem}
+#notice{position:sticky;top:0;padding:.75rem 1rem;background:#fdf3e0;border-radius:10px;margin-bottom:1rem}
+</style>
+</head>
+<body>
+<form id="login" hidden>
+<h1>Admin sign in</h1>
+<input id="email" type="email" autocomplete="username" placeholder="Email" aria-label="Email" required>
+<input id="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+<button class="primary">Sign in</button>
+<p id="loginError" role="alert"></p>
+</form>
+
+<main id="admin" hidden>
+<header>
+<h1 id="restaurant"></h1>
+<a href="/staff">Dashboard</a>
+<a href="/admin/print" target="_blank">Print QR codes</a>
+<button type="button" id="logout">Sign out</button>
+</header>
+<p id="notice" role="alert" hidden></p>
+
+<section>
+<h2>Open requests</h2>
+<p class="hint" id="noTickets">No open requests.</p>
+<ul id="tickets"></ul>
+</section>
+
+<section>
+<h2>Tables</h2>
+<form class="row" id="addTable">
+<input id="tableLabel" maxlength="40" placeholder="Table name" aria-label="Table name" required>
+<button class="primary">Add table</button>
+</form>
+<form class="row" id="addRange">
+<span>Or add tables</span>
+<input id="from" type="number" min="0" max="999" value="1" aria-label="From" required>
+<span>to</span>
+<input id="to" type="number" min="0" max="999" value="20" aria-label="To" required>
+<button>Add range</button>
+</form>
+<p class="hint" id="addressHint"></p>
+<ul id="tables"></ul>
+</section>
+
+<section>
+<h2>Menu</h2>
+<p class="hint" id="currentMenu"></p>
+<form class="row" id="menuLink">
+<input id="menuUrl" type="url" placeholder="https://your-menu-address" aria-label="Menu web address">
+<button class="primary">Save link</button>
+</form>
+<form class="row" id="menuFile">
+<input id="pdf" type="file" accept="application/pdf" aria-label="Menu PDF" required>
+<button>Upload PDF</button>
+</form>
+<div class="actions"><button type="button" id="removeMenu">Remove menu</button></div>
+</section>
+
+<section>
+<h2>Staff</h2>
+<form class="row" id="addStaff">
+<input id="staffEmail" type="email" autocomplete="off" placeholder="Email" aria-label="Email" required>
+<input id="staffPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Password (8+ characters)" aria-label="Password" required>
+<select id="role" aria-label="Role"><option value="staff">Staff</option><option value="admin">Admin</option></select>
+<button class="primary">Add account</button>
+</form>
+<ul id="staff"></ul>
+</section>
+</main>
+<script src="/admin/app.js"></script>
+</body>
+</html>
