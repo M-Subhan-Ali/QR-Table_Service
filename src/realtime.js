@@ -66,6 +66,7 @@ export function createHub(app, data, limits) {
     wss.handleUpgrade(request, socket, head, (ws) => {
       ws.alive = true;
       ws.expiresAt = user?.expiresAt;
+      ws.staffId = user?.id;
       ws.on('pong', () => { ws.alive = true; });
       ws.on('error', () => ws.terminate());
 
@@ -98,6 +99,12 @@ export function createHub(app, data, limits) {
   });
 
   return {
+    disconnectTable(tableId) {
+      for (const ws of tableRooms.get(tableId) ?? []) ws.terminate();
+    },
+    disconnectStaff(restaurantId, staffId) {
+      for (const ws of staffRooms.get(restaurantId) ?? []) if (ws.staffId === staffId) ws.terminate();
+    },
     broadcast(table, event) {
       for (const ws of staffRooms.get(table.restaurantId) ?? []) send(ws, event);
       for (const ws of tableRooms.get(table.id) ?? []) send(ws, event);
