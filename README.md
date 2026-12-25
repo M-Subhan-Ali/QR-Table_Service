@@ -12,6 +12,7 @@ See `Tableside Build Plan.md` for the phases.
     npm run seed         # demo restaurant; prints the staff password and table tokens once
     npm run dev          # http://127.0.0.1:3000
     npm run links        # guest page address for each demo table
+    npm run create-restaurant -- --name "Cafe Roma" --email owner@example.com --tables 10
     npm test
 
 To open the guest page on a phone on the same Wi-Fi, start with `HOST=0.0.0.0 npm run dev`
@@ -24,7 +25,8 @@ and run `npm run links -- http://<this computer's IP>:3000`.
 3. Create the user: `sudo useradd --system tableside`
 4. Copy the project to `/opt/tableside` (without `node_modules`), then run `npm ci --omit=dev` there.
 5. Create `/opt/tableside/.env` from `.env.example` (new `SESSION_SECRET`, `COOKIE_SECURE=true`).
-   Create `/opt/tableside/data`, owned by `tableside`, for the database.
+   Set `PUBLIC_URL` to your address before printing QR codes.
+   Create `/opt/tableside/data`, owned by `tableside`, for the database and menu uploads.
 6. Copy `deploy/tableside.service` to `/etc/systemd/system/`, then `sudo systemctl enable --now tableside`.
 7. Copy `deploy/Caddyfile` to `/etc/caddy/Caddyfile`, set your domain, then `sudo systemctl reload caddy`.
 8. In Cloudflare, proxy the record and set SSL/TLS mode to Full (strict).
@@ -41,6 +43,9 @@ and run `npm run links -- http://<this computer's IP>:3000`.
 | `GET`, `POST /api/t/:token/messages` `{"body":"..."}` | Guest |
 | `POST /api/staff/login` `{"email":"...","password":"..."}`, `/logout` | Staff |
 | `GET /staff` | Staff: the dashboard |
+| `GET /admin`, `/admin/print` | Admin: setup and printable QR codes |
+| `/api/admin/...` tables, staff, menu, QR codes | Admin |
+| `GET /menu/:file` | Public: uploaded menu PDF |
 | `GET /api/staff/me`, `/chats` | Staff |
 | `GET /api/staff/push/key`, `POST /api/staff/push/subscribe`, `/unsubscribe` | Staff |
 | `GET /api/staff/tickets` | Staff |
