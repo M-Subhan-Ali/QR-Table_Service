@@ -1,11 +1,16 @@
+import { dirname, join } from 'node:path';
 import { buildApp } from './app.js';
 import { openDb } from './db.js';
 
 // Table tokens appear in URLs and act as passwords, so keep them out of the logs.
 const hideToken = (url) => url.replace(/(\/api\/t\/|\/t\/|token=)[^/?&]+/g, '$1***');
 
+const databasePath = process.env.DATABASE_PATH ?? 'data/tableside.db';
+
 const app = buildApp({
-  db: openDb(),
+  db: openDb(databasePath),
+  uploadDir: join(dirname(databasePath), 'uploads'),
+  publicUrl: process.env.PUBLIC_URL?.replace(/\/+$/, ''), // the address printed in QR codes
   sessionSecret: process.env.SESSION_SECRET,
   cookieSecure: process.env.COOKIE_SECURE !== 'false',
   vapid: {

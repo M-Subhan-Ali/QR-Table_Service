@@ -80,7 +80,7 @@ form button{padding:0 1.25rem;background:#1d1b18;color:#fff}
   var messages = new Map();  // id -> message
   var seenReply = boot.latestReplyId;
   var version = 0;           // goes up on every change, to spot out-of-date answers
-  var socket, retryMs = 1000, retryTimer, refreshing = false;
+  var socket, retryMs = 1000, retryTimer, refreshing = false, again = false;
 
   function request(path, body) {
     var controller = new AbortController();
@@ -211,11 +211,11 @@ form button{padding:0 1.25rem;background:#1d1b18;color:#fff}
   }
 
   function refresh() {
-    if (refreshing) return;
+    if (refreshing) { again = true; return; }
     refreshing = true;
     var before = version;
     request('').then(function (state) {
-      if (before !== version) return; // something newer happened meanwhile
+      if (before !== version) { again = true; return; } // something newer happened: ask again
       if (state.table.sessionId !== sessionId) reset(state.table.sessionId);
       TYPES.forEach(function (type) {
         var ticket = state.tickets.find(function (t) { return t.type === type; });
@@ -227,7 +227,15 @@ form button{padding:0 1.25rem;background:#1d1b18;color:#fff}
       } else if (state.latestReplyId > seenReply) {
         $('dot').hidden = false;
       }
-    }).catch(function () {}).finally(function () { refreshing = false; });
+    }).catch(function (error) {
+      if (error !== 404) return;
+      // The table was removed or given a new QR code.
+      closeChat();
+      document.querySelector('main').textContent = 'This table link no longer works. Please ask a waiter.';
+    }).finally(function () {
+      refreshing = false;
+      if (again) { again = false; setTimeout(refresh, 300); }
+    });
   }
 
   function connected() { return socket && socket.readyState === 1; }

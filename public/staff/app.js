@@ -48,6 +48,7 @@
     request('/me').then(function (me) {
       active = true;
       $('restaurant').textContent = me.restaurant;
+      $('admin').hidden = me.role !== 'admin';
       $('login').hidden = true;
       $('dashboard').hidden = false;
       render();

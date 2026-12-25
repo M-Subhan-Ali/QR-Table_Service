@@ -16,7 +16,7 @@ const TABLE = `SELECT id, restaurant_id AS restaurantId, label, token, session_i
   FROM tables`;
 
 const STAFF = `SELECT id, restaurant_id AS restaurantId, email, password_hash AS passwordHash, role,
-  disabled_at AS disabledAt FROM staff`;
+  disabled_at AS disabledAt, session_version AS sessionVersion FROM staff`;
 
 export function createData(db) {
   const get = (sql, ...params) => db.prepare(sql).get(...params);
@@ -45,9 +45,28 @@ export function createData(db) {
         restaurantId, label, newSecret(), newSecret(), Date.now());
       return this.table(restaurantId, Number(lastInsertRowid));
     },
-    table: (restaurantId, id) => get(`${TABLE} WHERE restaurant_id = ? AND id = ?`, restaurantId, id),
-    tableByToken: (token) => get(`${TABLE} WHERE token = ?`, token),
-    tables: (restaurantId) => all(`${TABLE} WHERE restaurant_id = ? ORDER BY id`, restaurantId),
+    table: (restaurantId, id) =>
+      get(`${TABLE} WHERE restaurant_id = ? AND id = ? AND removed_at IS NULL`, restaurantId, id),
+    tableByToken: (token) => get(`${TABLE} WHERE token = ? AND removed_at IS NULL`, token),
+    tables: (restaurantId) => all(`${TABLE} WHERE restaurant_id = ? AND removed_at IS NULL ORDER BY id`, restaurantId),
+    tableByLabel: (restaurantId, label) =>
+      get(`${TABLE} WHERE restaurant_id = ? AND label = ? AND removed_at IS NULL`, restaurantId, label),
+    renameTable: (restaurantId, id, label) =>
+      run('UPDATE tables SET label = ? WHERE restaurant_id = ? AND id = ?', label, restaurantId, id),
+    // The label is changed so that a new table can use the old one.
+    removeTable: (restaurantId, id) =>
+      run("UPDATE tables SET removed_at = ?, token = ?, label = label || ' (removed ' || id || ')' WHERE restaurant_id = ? AND id = ?",
+        Date.now(), newSecret(), restaurantId, id),
+    rotateToken: (restaurantId, id) =>
+      run('UPDATE tables SET token = ? WHERE restaurant_id = ? AND id = ?', newSecret(), restaurantId, id),
+    // A new session ID leaves the old chat behind.
+    resetTable(restaurantId, table) {
+      run("UPDATE tickets SET status = 'done', done_at = ? WHERE restaurant_id = ? AND table_id = ? AND status <> 'done'",
+        Date.now(), restaurantId, table.id);
+      run('UPDATE tables SET session_id = ? WHERE restaurant_id = ? AND id = ?', newSecret(), restaurantId, table.id);
+    },
+    setMenuUrl: (restaurantId, menuUrl) =>
+      run('UPDATE restaurants SET menu_url = ? WHERE id = ?', menuUrl, restaurantId),
 
     createStaff(restaurantId, { email, passwordHash, role }) {
       return Number(run(
@@ -56,6 +75,18 @@ export function createData(db) {
     },
     staff: (restaurantId, id) => get(`${STAFF} WHERE restaurant_id = ? AND id = ?`, restaurantId, id),
     staffByEmail: (email) => get(`${STAFF} WHERE email = ?`, email),
+    staffList: (restaurantId) =>
+      all('SELECT id, email, role, disabled_at IS NOT NULL AS disabled FROM staff WHERE restaurant_id = ? ORDER BY id',
+        restaurantId),
+    setDisabled: (restaurantId, id, disabled) =>
+      run('UPDATE staff SET disabled_at = ? WHERE restaurant_id = ? AND id = ?',
+        disabled ? Date.now() : null, restaurantId, id),
+    setPassword: (restaurantId, id, passwordHash) =>
+      run('UPDATE staff SET password_hash = ? WHERE restaurant_id = ? AND id = ?', passwordHash, restaurantId, id),
+    endSessions(restaurantId, id) {
+      run('UPDATE staff SET session_version = session_version + 1 WHERE restaurant_id = ? AND id = ?', restaurantId, id);
+      run('DELETE FROM push_subscriptions WHERE restaurant_id = ? AND staff_id = ?', restaurantId, id);
+    },
 
     createTicket(restaurantId, table, type) {
       const existing = activeTicket(restaurantId, table.id, type);

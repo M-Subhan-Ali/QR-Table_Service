@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Table QR codes</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,sans-serif;padding:1rem}
+#bar{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;margin-bottom:1rem}
+button{font:inherit;min-height:44px;padding:0 1rem}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(7cm,1fr));gap:.5cm}
+figure{border:1px dashed #999;padding:.5cm;text-align:center;break-inside:avoid}
+figure img{width:5.5cm;height:5.5cm}
+figure h2{font-size:1.2rem}
+figure p{font-size:1.6rem;font-weight:700}
+figure small{display:block}
+@media print{#bar{display:none}body{padding:0}}
+</style>
+</head>
+<body>
+<div id="bar"><button type="button" id="print">Print</button><span id="status">Loading…</span></div>
+<div id="cards"></div>
+<script src="/admin/print.js"></script>
+</body>
+</html>

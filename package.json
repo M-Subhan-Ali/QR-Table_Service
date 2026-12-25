@@ -12,7 +12,8 @@
     "test": "node --test",
     "seed": "node --env-file-if-exists=.env scripts/seed.js",
     "links": "node --env-file-if-exists=.env scripts/links.js",
-    "vapid": "node scripts/vapid.js"
+    "vapid": "node scripts/vapid.js",
+    "create-restaurant": "node --env-file-if-exists=.env scripts/create-restaurant.js"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",
