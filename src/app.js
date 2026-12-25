@@ -5,6 +5,7 @@ import { createPublisher } from './events.js';
 import { createPush } from './push.js';
 import { createLimiter, defaultLimits } from './limits.js';
 import { createHub } from './realtime.js';
+import { adminRoutes, menuRoutes } from './routes/admin.js';
 import { dashboardRoutes } from './routes/dashboard.js';
 import { guestRoutes } from './routes/guest.js';
 import { pageRoutes } from './routes/page.js';
@@ -20,7 +21,8 @@ const page = `<!doctype html>
 </body>
 </html>`;
 
-export function buildApp({ db, sessionSecret, cookieSecure = true, limits = {}, vapid, sendPush, ...options }) {
+export function buildApp({ db, sessionSecret, cookieSecure = true, limits = {}, vapid, sendPush,
+  uploadDir = 'data/uploads', publicUrl, ...options }) {
   if (!sessionSecret || sessionSecret.length < 32) {
     throw new Error('SESSION_SECRET must be at least 32 characters');
   }
@@ -39,11 +41,14 @@ export function buildApp({ db, sessionSecret, cookieSecure = true, limits = {}, 
   const data = createData(db);
   app.register(cookie, { secret: sessionSecret });
   const push = createPush(data, { vapid, send: sendPush, log: app.log });
-  const publish = createPublisher(data, createHub(app, data, limiters), push);
+  const hub = createHub(app, data, limiters);
+  const publish = createPublisher(data, hub, push);
 
   app.get('/', async (request, reply) => reply.type('text/html; charset=utf-8').send(page));
   app.register(pageRoutes, { data, limits: limiters });
   app.register(dashboardRoutes);
+  app.register(menuRoutes, { uploadDir });
+  app.register(adminRoutes, { prefix: '/api/admin', data, publish, hub, uploadDir, publicUrl });
   app.register(guestRoutes,{ prefix: '/api/t/:token', data, publish, limits: limiters });
   app.register(staffRoutes, { prefix: '/api/staff', data, publish, limits: limiters, cookieSecure, push });
   return app;
