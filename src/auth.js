@@ -15,7 +15,7 @@ export async function checkLogin(data, email, password) {
 }
 
 export function setSession(reply, user, secure) {
-  const value = `${user.restaurantId}:${user.id}:${Date.now() + LIFETIME_MS}`;
+  const value = `${user.restaurantId}:${user.id}:${Date.now() + LIFETIME_MS}:${user.sessionVersion}`;
   reply.setCookie(COOKIE, value, {
     signed: true, httpOnly: true, sameSite: 'strict', secure, path: '/', maxAge: LIFETIME_MS / 1000,
   });
@@ -27,8 +27,8 @@ export function readSession(app, data, cookieHeader) {
   if (!raw) return null;
   const { valid, value } = app.unsignCookie(raw);
   if (!valid) return null;
-  const [restaurantId, staffId, expiresAt] = value.split(':').map(Number);
+  const [restaurantId, staffId, expiresAt, version] = value.split(':').map(Number);
   if (!(expiresAt > Date.now())) return null;
   const user = data.staff(restaurantId, staffId);
-  return user && !user.disabledAt ? { ...user, expiresAt } : null;
+  return user && !user.disabledAt && user.sessionVersion === version ? { ...user, expiresAt } : null;
 }
