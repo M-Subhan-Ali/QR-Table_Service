@@ -53,6 +53,11 @@ h2{font-size:1rem;margin-bottom:.5rem}
 #messages li.staff{align-self:flex-end;background:#1d1b18;color:#fff}
 #replyForm{display:flex;gap:.5rem}
 #replyForm input{flex:1;min-width:0}
+#muted{list-style:none;margin-bottom:.75rem;display:flex;flex-direction:column;gap:.5rem}
+#muted li,#phones li{display:flex;gap:.5rem;align-items:center;justify-content:space-between}
+#muted li{background:#fdecec;border:2px solid #c53030;border-radius:10px;padding:.5rem .75rem}
+#phones{margin-top:1rem}
+#phones ul{list-style:none;display:flex;flex-direction:column;gap:.5rem;margin-top:.5rem}
 #flash{position:fixed;inset:0;pointer-events:none;background:#f6ad55;opacity:0}
 #flash.on{animation:flash .5s 3}
 @keyframes flash{50%{opacity:.6}}
@@ -80,9 +85,14 @@ h2{font-size:1rem;margin-bottom:.5rem}
 <p id="offline" hidden>Offline: new requests may be missing. Trying to reconnect…</p>
 <div class="layout">
 <section>
+<ul id="muted" aria-live="polite"></ul>
 <h2>Open requests</h2>
 <p class="empty" id="empty">No open requests.</p>
 <ul id="board"></ul>
+<details id="phones" hidden>
+<summary>Guest phones (spam control)</summary>
+<ul id="phoneList"></ul>
+</details>
 </section>
 <section class="panel">
 <h2>Chats</h2>

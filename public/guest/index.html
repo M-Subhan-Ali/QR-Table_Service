@@ -120,7 +120,7 @@ form button{padding:0 1.25rem;background:#1d1b18;color:#fff}
       var status = result.ticket.status;
       show(type, status, !result.created && status === 'open' ? 'Already on the way' : null);
     }).catch(function (error) {
-      show(type, tickets[type], error === 429 ? 'Please wait a minute' : 'Not sent. Tap again.');
+      show(type, tickets[type], error === 429 || error === 403 ? 'Please ask a waiter' : 'Not sent. Tap again.');
     }).finally(function () { button.removeAttribute('aria-busy'); });
   }
 
@@ -170,7 +170,7 @@ form button{padding:0 1.25rem;background:#1d1b18;color:#fff}
       if (asked === sessionId) addMessage(result.message);
       return true;
     }).catch(function (error) {
-      $('note').textContent = error === 429 ? 'Please wait a minute, then send again.' : 'Not sent. Try again.';
+      $('note').textContent = error === 429 || error === 403 ? 'Not sent. Please ask a waiter.' : 'Not sent. Try again.';
       return false;
     }).finally(function () { $('send').disabled = false; });
   }

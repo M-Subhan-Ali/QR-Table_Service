@@ -1,5 +1,6 @@
 // The only place with SQL. Every function takes restaurantId, except the three
-// that find out who is asking: tableByToken, staffByEmail and createRestaurant.
+// that find out who is asking (tableByToken, staffByEmail, createRestaurant) and
+// pruneGuestRequests, which deletes old log entries everywhere.
 import { randomBytes } from 'node:crypto';
 
 const newSecret = () => randomBytes(16).toString('base64url'); // 128 bits
@@ -12,8 +13,8 @@ const MESSAGE = `SELECT m.id, m.table_id AS tableId, t.label AS tableLabel, m.se
   m.created_at AS createdAt
   FROM messages m JOIN tables t ON t.restaurant_id = m.restaurant_id AND t.id = m.table_id`;
 
-const TABLE = `SELECT id, restaurant_id AS restaurantId, label, token, session_id AS sessionId
-  FROM tables`;
+const TABLE = `SELECT id, restaurant_id AS restaurantId, label, token, session_id AS sessionId,
+  muted_until AS mutedUntil FROM tables`;
 
 const STAFF = `SELECT id, restaurant_id AS restaurantId, email, password_hash AS passwordHash, role,
   disabled_at AS disabledAt, session_version AS sessionVersion FROM staff`;
@@ -63,10 +64,41 @@ export function createData(db) {
     resetTable(restaurantId, table) {
       run("UPDATE tickets SET status = 'done', done_at = ? WHERE restaurant_id = ? AND table_id = ? AND status <> 'done'",
         Date.now(), restaurantId, table.id);
-      run('UPDATE tables SET session_id = ? WHERE restaurant_id = ? AND id = ?', newSecret(), restaurantId, table.id);
+      run('UPDATE tables SET session_id = ?, muted_until = NULL WHERE restaurant_id = ? AND id = ?', newSecret(), restaurantId, table.id);
     },
     setMenuUrl: (restaurantId, menuUrl) =>
       run('UPDATE restaurants SET menu_url = ? WHERE id = ?', menuUrl, restaurantId),
+
+    setMute: (restaurantId, id, until) =>
+      run('UPDATE tables SET muted_until = ? WHERE restaurant_id = ? AND id = ?', until, restaurantId, id),
+    mutedTables: (restaurantId, now) =>
+      all(`SELECT id AS tableId, label AS tableLabel, muted_until AS until FROM tables
+           WHERE restaurant_id = ? AND muted_until > ? AND removed_at IS NULL ORDER BY id`, restaurantId, now),
+
+    blockDevice: (restaurantId, tableId, device) =>
+      run('INSERT OR IGNORE INTO blocked_devices (restaurant_id, device, table_id, created_at) VALUES (?, ?, ?, ?)',
+        restaurantId, device, tableId, Date.now()),
+    unblockDevice: (restaurantId, device) =>
+      run('DELETE FROM blocked_devices WHERE restaurant_id = ? AND device = ?', restaurantId, device),
+    isBlocked: (restaurantId, device) =>
+      Boolean(get('SELECT 1 FROM blocked_devices WHERE restaurant_id = ? AND device = ?', restaurantId, device)),
+    blockedDevices: (restaurantId) =>
+      all(`SELECT b.device, t.label AS tableLabel FROM blocked_devices b
+           JOIN tables t ON t.restaurant_id = b.restaurant_id AND t.id = b.table_id
+           WHERE b.restaurant_id = ? ORDER BY b.created_at DESC`, restaurantId),
+
+    logGuest(restaurantId, tableId, { device, ip, action, status }) {
+      run(`INSERT INTO guest_requests (restaurant_id, table_id, device, ip, action, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`, restaurantId, tableId, device, ip, action, status, Date.now());
+    },
+    // Phones that tapped or wrote lately and are not blocked, busiest first.
+    recentDevices: (restaurantId, since) =>
+      all(`SELECT r.device, r.table_id AS tableId, t.label AS tableLabel, COUNT(*) AS requests
+           FROM guest_requests r JOIN tables t ON t.restaurant_id = r.restaurant_id AND t.id = r.table_id
+           WHERE r.restaurant_id = ? AND r.created_at > ? AND r.device IS NOT NULL AND r.action <> 'page'
+             AND r.device NOT IN (SELECT device FROM blocked_devices WHERE restaurant_id = r.restaurant_id)
+           GROUP BY r.device, r.table_id ORDER BY requests DESC LIMIT 20`, restaurantId, since),
+    pruneGuestRequests: (before) => run('DELETE FROM guest_requests WHERE created_at < ?', before),
 
     createStaff(restaurantId, { email, passwordHash, role }) {
       return Number(run(

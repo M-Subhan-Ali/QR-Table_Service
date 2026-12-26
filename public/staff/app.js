@@ -14,6 +14,7 @@
   var socket, retryMs = 1000, retryTimer, syncing = false, serverOk = false;
   var audio, wakeLock;
   var worker, pushKey, subscription;
+  var guardShown = '';       // what the spam controls show now
 
   function request(path, method, body) {
     var controller = new AbortController();
@@ -37,6 +38,7 @@
     clearTimeout(retryTimer);
     if (socket) socket.close();
     tickets.clear(); chats.clear(); known.clear();
+    renderGuard({ muted: [], phones: [], blocked: [] });
     loaded = false;
     selected = null;
     document.title = TITLE;
@@ -200,7 +202,7 @@
     if (!active || syncing) return;
     syncing = true;
     var before = version;
-    Promise.all([request('/tickets'), request('/chats')]).then(function (results) {
+    Promise.all([request('/tickets'), request('/chats'), request('/guard')]).then(function (results) {
       setOnline(true);
       if (!active) return;
       if (before !== version) return setTimeout(sync, 500); // something changed meanwhile
@@ -213,6 +215,7 @@
       if (fresh && loaded) alertStaff();
       loaded = true;
       render();
+      renderGuard(results[2]);
     }).catch(function (error) {
       if (error !== 401) setOnline(false);
     }).finally(function () { syncing = false; });
@@ -392,6 +395,50 @@
     var pending = Array.from(tickets.values()).filter(function (t) { return t.status === 'open'; }).length;
     chats.forEach(function (chat, tableId) { pending += unread(tableId); });
     document.title = (pending ? '(' + pending + ') ' : '') + TITLE;
+  }
+
+  // ---- spam control ----
+
+  function guardRow(list, text, label, path, method, body, question) {
+    var item = element('li');
+    var button = element('button', '', label);
+    button.type = 'button';
+    button.onclick = function () {
+      if (question && !confirm(question)) return;
+      button.disabled = true;
+      request(path, method, body).then(function () {
+        version++;
+        sync();
+      }).catch(function () {
+        button.disabled = false;
+        $('notice').textContent = 'Could not change that. Try again.';
+      });
+    };
+    item.append(element('span', '', text), button);
+    list.append(item);
+  }
+
+  function renderGuard(state) {
+    // Redrawn only on a change, so a button is never replaced under a finger.
+    var next = JSON.stringify([state.muted, state.phones, state.blocked]);
+    if (next === guardShown) return;
+    guardShown = next;
+    $('muted').textContent = '';
+    state.muted.forEach(function (t) {
+      guardRow($('muted'), t.tableLabel + ' muted', 'Unmute', '/tables/' + t.tableId + '/unmute', 'POST');
+    });
+    var list = $('phoneList');
+    list.textContent = '';
+    state.phones.forEach(function (p) {
+      var name = p.tableLabel + ' · phone ' + p.device.slice(0, 4);
+      guardRow(list, name + ' · ' + p.requests + ' sent', 'Block', '/blocked', 'POST',
+        { device: p.device, tableId: p.tableId }, 'Block ' + name + '? It can no longer call or chat.');
+    });
+    state.blocked.forEach(function (p) {
+      guardRow(list, p.tableLabel + ' · phone ' + p.device.slice(0, 4) + ' · blocked', 'Unblock',
+        '/blocked/' + p.device, 'DELETE');
+    });
+    $('phones').hidden = !state.phones.length && !state.blocked.length;
   }
 
   // ---- screen ----

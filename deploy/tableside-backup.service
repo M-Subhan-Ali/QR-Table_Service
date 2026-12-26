@@ -1,0 +1,8 @@
+[Unit]
+Description=Tableside backup
+
+[Service]
+Type=oneshot
+User=tableside
+WorkingDirectory=/opt/tableside
+ExecStart=/usr/bin/node --env-file-if-exists=.env scripts/backup.js

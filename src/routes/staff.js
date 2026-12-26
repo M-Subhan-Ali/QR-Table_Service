@@ -1,4 +1,5 @@
 import { COOKIE, checkLogin, readSession, setSession } from '../auth.js';
+import { guardRoutes } from './guard.js';
 import { pushRoutes } from './push.js';
 import { idParams, messageBody } from './schemas.js';
 
@@ -11,7 +12,7 @@ const loginBody = {
   },
 };
 
-export async function staffRoutes(app, { data, publish, limits, cookieSecure, push }) {
+export async function staffRoutes(app, { data, publish, limits, cookieSecure, push, guard }) {
   app.post('/login', { schema: { body: loginBody } }, async (request, reply) => {
     if (!limits.login.allow(request.ip)) return reply.code(429).send({ error: 'Too many attempts' });
     const user = await checkLogin(data, request.body.email, request.body.password);
@@ -33,6 +34,7 @@ export async function staffRoutes(app, { data, publish, limits, cookieSecure, pu
     });
 
     signedIn.register(pushRoutes, { data, push });
+    signedIn.register(guardRoutes, { data, guard });
 
     signedIn.get('/me', async ({ user }) => ({
       email: user.email,

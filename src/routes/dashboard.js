@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pickEncoding } from '../compress.js';
 import { iconPng } from '../icon.js';
 
 const read = (name, folder = 'staff') => readFileSync(join(import.meta.dirname, '..', '..', 'public', folder, name), 'utf8');
@@ -31,8 +33,18 @@ export async function dashboardRoutes(app) {
   for (const [url, type, body] of files) {
     // The worker lives under /staff/ but must also control the page at /staff.
     const scope = url === '/staff/sw.js' ? { 'service-worker-allowed': '/staff' } : {};
-    app.get(url, async (request, reply) => reply
-      .headers({ ...scope, 'content-type': type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' })
-      .send(body));
+    // Browsers keep a copy and ask if it changed, which costs one small request.
+    const tag = createHash('sha256').update(body).digest('base64url').slice(0, 16);
+    const compressed = new Map(); // encoding -> bytes, filled on first use
+    app.get(url, async (request, reply) => {
+      const [encoding, compress] = type === 'image/png' ? [] : pickEncoding(request);
+      const etag = `"${tag}${encoding ? `-${encoding}` : ''}"`;
+      reply.headers({ ...scope, etag, 'cache-control': 'no-cache', vary: 'accept-encoding' });
+      if (request.headers['if-none-match'] === etag) return reply.code(304).send();
+      reply.header('content-type', type);
+      if (!encoding) return reply.send(body);
+      if (!compressed.has(encoding)) compressed.set(encoding, compress(body));
+      return reply.header('content-encoding', encoding).send(compressed.get(encoding));
+    });
   }
 }

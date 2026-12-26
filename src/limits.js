@@ -16,6 +16,7 @@ export function createLimiter({ max, windowMs = 60_000 }) {
       entry.count += 1;
       return entry.count <= max;
     },
+    reset: (key) => hits.delete(key),
     stop: () => clearInterval(sweep),
   };
 }
