@@ -1,8 +1,16 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { brotliCompressSync, gzipSync } from 'node:zlib';
+import { pickEncoding } from '../compress.js';
+import { contentPolicy } from '../headers.js';
 
-const template = readFileSync(join(import.meta.dirname, '..', '..', 'public', 'guest', 'index.html'), 'utf8');
+// Browsers hash a script with plain newlines, so a Windows checkout must not change them.
+const template = readFileSync(join(import.meta.dirname, '..', '..', 'public', 'guest', 'index.html'), 'utf8')
+  .replaceAll('\r\n', '\n');
+
+// The one inline script the guest page may run.
+const script = template.match(/<script>([\s\S]*?)<\/script>/)[1];
+const policy = contentPolicy(`'sha256-${createHash('sha256').update(script).digest('base64')}'`);
 
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -22,15 +30,12 @@ function send(request, reply, status, html) {
   reply.code(status).headers({
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
-    'referrer-policy': 'no-referrer', // the address holds the table token
-    'x-content-type-options': 'nosniff',
+    'content-security-policy': policy,
     vary: 'accept-encoding',
   });
-  const accepts = request.headers['accept-encoding'] ?? '';
-  for (const [encoding, compress] of [['br', brotliCompressSync], ['gzip', gzipSync]]) {
-    if (accepts.includes(encoding)) return reply.header('content-encoding', encoding).send(compress(html));
-  }
-  return reply.send(html);
+  const [encoding, compress] = pickEncoding(request);
+  if (!encoding) return reply.send(html);
+  return reply.header('content-encoding', encoding).send(compress(html));
 }
 
 const notice = (text) => `<!doctype html><meta charset="utf-8">
