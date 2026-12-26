@@ -2,6 +2,7 @@ import cookie from '@fastify/cookie';
 import Fastify from 'fastify';
 import { createData } from './data/index.js';
 import { createPublisher } from './events.js';
+import { createGuard } from './guard.js';
 import { addSecurityHeaders } from './headers.js';
 import { createPush } from './push.js';
 import { createLimiter, defaultLimits } from './limits.js';
@@ -45,6 +46,8 @@ export function buildApp({ db, sessionSecret, cookieSecure = true, limits = {}, 
   const push = createPush(data, { vapid, send: sendPush, log: app.log });
   const hub = createHub(app, data, limiters);
   const publish = createPublisher(data, hub, push);
+  const guard = createGuard(data, publish, limiters, app.log);
+  app.addHook('onClose', async () => guard.stop());
 
   // For an uptime monitor: fails if the database cannot answer.
   app.get('/healthz', async (request, reply) => {
@@ -59,11 +62,11 @@ export function buildApp({ db, sessionSecret, cookieSecure = true, limits = {}, 
   });
 
   app.get('/', async (request, reply) => reply.type('text/html; charset=utf-8').send(page));
-  app.register(pageRoutes, { data, limits: limiters });
+  app.register(pageRoutes, { data, limits: limiters, guard, cookieSecure });
   app.register(dashboardRoutes);
   app.register(menuRoutes, { uploadDir });
-  app.register(adminRoutes, { prefix: '/api/admin', data, publish, hub, uploadDir, publicUrl });
-  app.register(guestRoutes,{ prefix: '/api/t/:token', data, publish, limits: limiters });
-  app.register(staffRoutes, { prefix: '/api/staff', data, publish, limits: limiters, cookieSecure, push });
+  app.register(adminRoutes, { prefix: '/api/admin', data, publish, hub, limits: limiters, uploadDir, publicUrl });
+  app.register(guestRoutes,{ prefix: '/api/t/:token', data, publish, limits: limiters, guard });
+  app.register(staffRoutes, { prefix: '/api/staff', data, publish, limits: limiters, cookieSecure, push, guard });
   return app;
 }

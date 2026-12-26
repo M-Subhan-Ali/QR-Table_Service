@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pickEncoding } from '../compress.js';
+import { giveDevice } from '../guard.js';
 import { contentPolicy } from '../headers.js';
 
 // Browsers hash a script with plain newlines, so a Windows checkout must not change them.
@@ -42,13 +43,15 @@ const notice = (text) => `<!doctype html><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Tableside</title>
 <p style="font-family:system-ui,sans-serif;text-align:center;padding:4rem 1rem">${text}</p>`;
 
-export async function pageRoutes(app, { data, limits }) {
+export async function pageRoutes(app, { data, limits, guard, cookieSecure }) {
   app.get('/t/:token', async (request, reply) => {
     const busy = () => send(request, reply, 429, notice('Too many requests. Please wait a minute and reload.'));
     if (!limits.ip.allow(request.ip)) return busy();
     const table = data.tableByToken(request.params.token);
     if (!table) return send(request, reply, 404, notice('This table link does not work. Please ask a waiter.'));
     if (!limits.read.allow(table.id)) return busy();
+    giveDevice(request, reply, cookieSecure);
+    guard.record(request, table, 'page', 200);
 
     const { name, menuUrl } = data.restaurant(table.restaurantId);
     const values = {

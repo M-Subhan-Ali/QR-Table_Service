@@ -13,7 +13,7 @@ const label = { type: 'string', maxLength: 40, pattern: '\\S' };
 const password = { type: 'string', minLength: 8, maxLength: 200 };
 const number = { type: 'integer', minimum: 0, maximum: 999 };
 
-export async function adminRoutes(app, { data, publish, hub, uploadDir, publicUrl }) {
+export async function adminRoutes(app, { data, publish, hub, limits, uploadDir, publicUrl }) {
   app.addHook('onRequest', async (request, reply) => {
     request.user = readSession(app, data, request.headers.cookie);
     if (!request.user) return reply.code(401).send({ error: 'Sign in first' });
@@ -35,6 +35,7 @@ export async function adminRoutes(app, { data, publish, hub, uploadDir, publicUr
 
   // Closes the table's tickets, hides its chat and tells every open screen.
   function reset(table) {
+    limits.table.reset(table.id);
     publish(table, 'table.reset', () => {
       data.resetTable(table.restaurantId, table);
       return { value: { tableId: table.id, tableLabel: table.label }, changed: true };

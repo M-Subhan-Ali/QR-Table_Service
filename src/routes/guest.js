@@ -1,3 +1,4 @@
+import { deviceOf } from '../guard.js';
 import { messageBody } from './schemas.js';
 
 const ticketBody = {
@@ -7,15 +8,35 @@ const ticketBody = {
 };
 
 // The table token in the URL is the guest's only identity.
-export async function guestRoutes(app, { data, publish, limits }) {
+export async function guestRoutes(app, { data, publish, limits, guard }) {
   app.addHook('onRequest', async (request, reply) => {
     if (!limits.ip.allow(request.ip)) return reply.code(429).send({ error: 'Too many requests' });
     const table = data.tableByToken(request.params.token);
     if (!table) return reply.code(404).send({ error: 'Unknown table' });
-    // Reading has its own allowance, so a polling phone cannot use up the table's taps.
-    const perTable = request.method === 'GET' ? limits.read : limits.table;
-    if (!perTable.allow(table.id)) return reply.code(429).send({ error: 'Too many requests' });
     request.table = table;
+    // Reading has its own allowance, so a polling phone cannot use up the table's taps.
+    if (request.method !== 'POST') {
+      if (!limits.read.allow(table.id)) return reply.code(429).send({ error: 'Too many requests' });
+      return;
+    }
+    const device = deviceOf(request);
+    if (device && data.isBlocked(table.restaurantId, device)) {
+      return reply.code(403).send({ error: 'Please ask a waiter' });
+    }
+    const muted = () => reply.code(429).send({ error: 'This table is muted. Please ask a waiter' });
+    if (table.mutedUntil > Date.now()) return muted();
+    if (!limits.table.allow(table.id)) {
+      guard.mute(table);
+      return muted();
+    }
+  });
+
+  // Every tap and message is logged, refused ones too.
+  app.addHook('onSend', async (request, reply, payload) => {
+    if (request.table && request.method === 'POST') {
+      guard.record(request, request.table, request.routeOptions.url.split('/').pop(), reply.statusCode);
+    }
+    return payload;
   });
 
   app.get('/', async ({ table }) => {
