@@ -13,10 +13,13 @@ export function deviceOf(request) {
 }
 
 export function giveDevice(request, reply, secure) {
-  if (deviceOf(request)) return;
-  reply.setCookie(COOKIE, randomBytes(16).toString('base64url'), {
+  const known = deviceOf(request);
+  if (known) return known;
+  const device = randomBytes(16).toString('base64url');
+  reply.setCookie(COOKIE, device, {
     httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: LOG_MS / 1000,
   });
+  return device;
 }
 
 export function createGuard(data, publish, limits, log) {

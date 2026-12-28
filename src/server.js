@@ -18,6 +18,10 @@ const app = buildApp({
     privateKey: process.env.VAPID_PRIVATE_KEY,
     subject: process.env.VAPID_SUBJECT,
   },
+  turnstile: {
+    siteKey: process.env.TURNSTILE_SITE_KEY,
+    secretKey: process.env.TURNSTILE_SECRET_KEY,
+  },
   logger: {
     serializers: {
       req: (request) => ({ method: request.method, url: hideToken(request.url), ip: request.ip }),

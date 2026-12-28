@@ -7,8 +7,14 @@ const ticketBody = {
   properties: { type: { enum: ['call', 'bill', 'menu'] } },
 };
 
+const verifyBody = {
+  type: 'object',
+  required: ['token'],
+  properties: { token: { type: 'string', minLength: 1, maxLength: 2048 } },
+};
+
 // The table token in the URL is the guest's only identity.
-export async function guestRoutes(app, { data, publish, limits, guard }) {
+export async function guestRoutes(app, { data, publish, limits, guard, human, cookieSecure }) {
   app.addHook('onRequest', async (request, reply) => {
     if (!limits.ip.allow(request.ip)) return reply.code(429).send({ error: 'Too many requests' });
     const table = data.tableByToken(request.params.token);
@@ -25,6 +31,11 @@ export async function guestRoutes(app, { data, publish, limits, guard }) {
     }
     const muted = () => reply.code(429).send({ error: 'This table is muted. Please ask a waiter' });
     if (table.mutedUntil > Date.now()) return muted();
+    // Before the table's allowance, so a script that fails the check cannot mute the table.
+    if (human) {
+      if (request.routeOptions.url.endsWith('/verify')) return;
+      if (!human.passed(request)) return reply.code(428).send({ error: 'Check needed' });
+    }
     if (!limits.table.allow(table.id)) {
       guard.mute(table);
       return muted();
@@ -59,6 +70,21 @@ export async function guestRoutes(app, { data, publish, limits, guard }) {
     });
     return reply.code(created ? 201 : 200).send({ ticket, created });
   });
+
+  if (human) {
+    app.post('/verify', { schema: { body: verifyBody } }, async (request, reply) => {
+      let ok;
+      try {
+        ok = await human.verify(request.body.token, request.ip);
+      } catch (error) {
+        request.log.error(error);
+        return reply.code(503).send({ error: 'Please ask a waiter' });
+      }
+      if (!ok) return reply.code(403).send({ error: 'Please ask a waiter' });
+      human.remember(request, reply, cookieSecure);
+      return { ok: true };
+    });
+  }
 
   app.get('/messages', async ({ table }) => ({
     messages: data.messages(table.restaurantId, table),
