@@ -150,3 +150,63 @@ test('a backup restores cleanly and old ones are removed', async (t) => {
   assert.equal(createData(restored).restaurant(1).name, 'Cafe Roma');
   restored.close();
 });
+
+const TURNSTILE = (fetch) => ({ siteKey: 'site-key', secretKey: 'secret-key', fetch });
+const answer = (success) => async () => new Response(JSON.stringify({ success }));
+
+// A phone that has opened the page, with helpers to tap and to pass the check.
+async function newPhone(app, table) {
+  const page = await app.inject(`/t/${table.token}`);
+  const jar = Object.fromEntries(page.cookies.map((c) => [c.name, c.value]));
+  const post = (path, payload, cookies = jar) =>
+    app.inject({ method: 'POST', url: `/api/t/${table.token}${path}`, payload, cookies });
+  return { page, jar, post };
+}
+
+test('a new phone must pass the bot check before it can tap', async (t) => {
+  const sent = [];
+  const fetch = async (url, { body }) => {
+    sent.push([url, body.get('secret'), body.get('response')]);
+    return new Response(JSON.stringify({ success: true }));
+  };
+  const { app, restaurant } = await setup(t, { turnstile: TURNSTILE(fetch), limits: { guestTable: 1 } });
+  const { table } = await restaurant('alpha');
+  const { page, jar, post } = await newPhone(app, table);
+  assert.match(page.body, /"checkKey":"site-key"/);
+  assert.match(page.headers['content-security-policy'], /frame-src 'self' https:\/\/challenges\.cloudflare\.com/);
+  assert.doesNotMatch(page.body, /secret-key/);
+
+  // Refused taps do not use up the table's allowance.
+  assert.equal((await post('/tickets', { type: 'call' })).statusCode, 428);
+  assert.equal((await post('/messages', { body: 'hi' })).statusCode, 428);
+
+  const verified = await post('/verify', { token: 'from-widget' });
+  assert.equal(verified.statusCode, 200);
+  assert.deepEqual(sent, [['https://challenges.cloudflare.com/turnstile/v0/siteverify', 'secret-key', 'from-widget']]);
+  for (const c of verified.cookies) jar[c.name] = c.value;
+  assert.equal((await post('/tickets', { type: 'call' })).statusCode, 201);
+
+  // The pass belongs to one phone.
+  const other = { ...jar, tableside_device: 'A'.repeat(22) };
+  assert.equal((await post('/tickets', { type: 'bill' }, other)).statusCode, 428);
+});
+
+test('a failed or unreachable bot check gives no pass', async (t) => {
+  for (const [fetch, status] of [[answer(false), 403], [async () => { throw new Error('offline'); }, 503]]) {
+    const { app, restaurant } = await setup(t, { turnstile: TURNSTILE(fetch) });
+    const { table } = await restaurant('alpha');
+    const { post } = await newPhone(app, table);
+    const response = await post('/verify', { token: 'x' });
+    assert.equal(response.statusCode, status);
+    assert.equal(response.cookies.length, 0);
+  }
+});
+
+test('without keys there is no bot check', async (t) => {
+  const { app, restaurant } = await setup(t);
+  const { table } = await restaurant('alpha');
+  const { page, post } = await newPhone(app, table);
+  assert.doesNotMatch(page.body, /"checkKey"/);
+  assert.doesNotMatch(page.headers['content-security-policy'], /cloudflare/);
+  assert.equal((await post('/verify', { token: 'x' })).statusCode, 404);
+});

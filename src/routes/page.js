@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { pickEncoding } from '../compress.js';
 import { giveDevice } from '../guard.js';
 import { contentPolicy } from '../headers.js';
+import { TURNSTILE_ORIGIN } from '../human.js';
 
 // Browsers hash a script with plain newlines, so a Windows checkout must not change them.
 const template = readFileSync(join(import.meta.dirname, '..', '..', 'public', 'guest', 'index.html'), 'utf8')
@@ -11,7 +12,9 @@ const template = readFileSync(join(import.meta.dirname, '..', '..', 'public', 'g
 
 // The one inline script the guest page may run.
 const script = template.match(/<script>([\s\S]*?)<\/script>/)[1];
-const policy = contentPolicy(`'sha256-${createHash('sha256').update(script).digest('base64')}'`);
+const scriptHashes = [`'sha256-${createHash('sha256').update(script).digest('base64')}'`];
+const policy = contentPolicy({ scriptHashes });
+const checkPolicy = contentPolicy({ scriptHashes, outside: TURNSTILE_ORIGIN });
 
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -27,11 +30,11 @@ function menuControl(menuUrl) {
   return `<button class="btn" type="button" id="menu">${inner('Ask for a menu')}</button>`;
 }
 
-function send(request, reply, status, html) {
+function send(request, reply, status, html, csp = policy) {
   reply.code(status).headers({
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
-    'content-security-policy': policy,
+    'content-security-policy': csp,
     vary: 'accept-encoding',
   });
   const [encoding, compress] = pickEncoding(request);
@@ -43,7 +46,7 @@ const notice = (text) => `<!doctype html><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Tableside</title>
 <p style="font-family:system-ui,sans-serif;text-align:center;padding:4rem 1rem">${text}</p>`;
 
-export async function pageRoutes(app, { data, limits, guard, cookieSecure }) {
+export async function pageRoutes(app, { data, limits, guard, human, cookieSecure }) {
   app.get('/t/:token', async (request, reply) => {
     const busy = () => send(request, reply, 429, notice('Too many requests. Please wait a minute and reload.'));
     if (!limits.ip.allow(request.ip)) return busy();
@@ -63,8 +66,10 @@ export async function pageRoutes(app, { data, limits, guard, cookieSecure }) {
         sessionId: table.sessionId,
         tickets: data.tableTickets(table.restaurantId, table),
         ...data.latestMessages(table.restaurantId, table),
+        checkKey: human?.siteKey,
       }),
     };
-    return send(request, reply, 200, template.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key]));
+    const html = template.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key]);
+    return send(request, reply, 200, html, human ? checkPolicy : policy);
   });
 }

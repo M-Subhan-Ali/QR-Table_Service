@@ -1,8 +1,11 @@
 // Security headers for every response.
-export function contentPolicy(...scriptHashes) {
+// `outside` is the one other site a page may load scripts and frames from.
+export function contentPolicy({ scriptHashes = [], outside } = {}) {
+  const extra = outside ? [outside] : [];
   return [
     "default-src 'self'",
-    ["script-src 'self'", ...scriptHashes].join(' '),
+    ["script-src 'self'", ...scriptHashes, ...extra].join(' '),
+    ["frame-src 'self'", ...extra].join(' '),
     "style-src 'self' 'unsafe-inline'", // every page keeps its styles inline
     "img-src 'self' data:",
     "connect-src 'self'",
