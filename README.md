@@ -48,6 +48,14 @@ unmute it on the dashboard, and block single phones there. Phones are known by a
 clearing cookies gets round a block (the table mute still applies). Guest requests are logged
 with IP address and time and deleted after 30 days.
 
+## Bot check (Turnstile)
+
+Off unless `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are both set. When on, a new phone is
+checked before its first tap or message, and again after 30 days. Create the free keys in the
+Cloudflare dashboard under Turnstile, for your domain. To try it locally, use Cloudflare's test
+keys: site `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA` (always
+passes). If Cloudflare cannot be reached, new phones are asked to call a waiter.
+
 On Windows, install with `npm ci --ignore-scripts`: the packages ship ready-made binaries.
 
 ## API
@@ -59,6 +67,7 @@ On Windows, install with `npm ci --ignore-scripts`: the packages ship ready-made
 | `GET /api/t/:token` | Guest: table state |
 | `POST /api/t/:token/tickets` `{"type":"call"}` (or `bill`, `menu`) | Guest |
 | `GET`, `POST /api/t/:token/messages` `{"body":"..."}` | Guest |
+| `POST /api/t/:token/verify` `{"token":"..."}` (only with Turnstile) | Guest |
 | `POST /api/staff/login` `{"email":"...","password":"..."}`, `/logout` | Staff |
 | `GET /staff` | Staff: the dashboard |
 | `GET /admin`, `/admin/print` | Admin: setup and printable QR codes |
